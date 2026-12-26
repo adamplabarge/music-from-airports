@@ -1,0 +1,11 @@
+{
+  "station": "KPDX",
+  "userAgent": "music-from-airports/0.1",
+  "centerNote": "C3",
+  "maxNote": "C6",
+  "scale": ["major pentatonic", "dorian", "minor pentatonic"],
+  "channels": [1, 2],
+  "pollMinutes": 10,
+  "clockBeatsPerNote": 16,
+  "clockDivider": 2
+}
