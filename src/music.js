@@ -34,8 +34,10 @@ export function createVoice(config, voiceIndex, random = Math.random) {
   const recent = [];
   let previous = center;
 
-  return (weather, scale = config.scale[0]) => {
-    const target = center + clamp((weather.temperature - 12) / 2, -8, 8);
+  return (weather, scale, flights) => {
+    const directionalCount = voiceIndex === 0 ? flights.climbing : flights.descending;
+    const target = center + clamp((weather.temperature - 12) / 2, -8, 8) +
+      clamp(directionalCount, 0, 12) * (voiceIndex === 0 ? 0.5 : -0.5);
     const notes = scales.get(scale);
     if (!notes) throw new Error(`Scale not configured: ${scale}`);
     const choices = notes.filter((note) => !recent.includes(note));
@@ -57,7 +59,8 @@ export function createVoice(config, voiceIndex, random = Math.random) {
       note: chosen,
       velocity: 72,
       durationMs: Math.round(6000 + clamp(weather.relativeHumidity, 0, 100) * 90),
-      intervalMs: Math.round(45000 - clamp(weather.windSpeed, 0, 60) * 250 + random() * 15000)
+      intervalMs: Math.round(45000 - clamp(weather.windSpeed, 0, 60) * 250 +
+        random() * 15000 - clamp(flights.airborne, 0, 20) * 500)
     };
   };
 }

@@ -21,7 +21,7 @@ export function parseObservation(data) {
 }
 
 export async function fetchObservation(config, signal) {
-  const response = await fetch(`https://api.weather.gov/stations/${config.station}/observations/latest`, {
+  const response = await fetch(`https://api.weather.gov/stations/${config.airportDetails.station}/observations/latest`, {
     headers: { 'User-Agent': config.userAgent, Accept: 'application/geo+json' },
     signal: AbortSignal.any([signal, AbortSignal.timeout(15000)])
   });

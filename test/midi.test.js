@@ -98,7 +98,17 @@ test('switches scale on successful polls, keeps it on failure, and stops the clo
     Math.random = () => 0;
     syncBuiltinESMExports();
     let requests = 0;
-    globalThis.fetch = async () => {
+    let aircraftRequests = 0;
+    globalThis.fetch = async (url) => {
+      if (url.startsWith('https://api.adsb.lol/')) {
+        aircraftRequests++;
+        if (aircraftRequests === 2) return { ok: false, status: 500 };
+        const aircraft = { lat: 45, lon: -122, alt_baro: 1000, seen_pos: 1, baro_rate: 500 };
+        return { ok: true, json: async () => ({
+          now: aircraftRequests === 3 ? 1 : Date.now(),
+          ac: Array.from({ length: aircraftRequests }, () => aircraft)
+        }) };
+      }
       requests++;
       if (requests === 4) {
         setTimeout(() => process.kill(process.pid, 'SIGINT'), 5);
@@ -121,6 +131,10 @@ test('switches scale on successful polls, keeps it on failure, and stops the clo
   ]);
   assert.deepEqual(result.match(/Scale: [^\n]+/g), [
     'Scale: major pentatonic', 'Scale: dorian', 'Scale: major pentatonic', 'Scale: major pentatonic'
+  ]);
+  assert.deepEqual(result.match(/\d+ airborne, \d+ climbing, \d+ descending/g), [
+    '1 airborne, 1 climbing, 0 descending', '1 airborne, 1 climbing, 0 descending',
+    '1 airborne, 1 climbing, 0 descending', '4 airborne, 4 climbing, 0 descending'
   ]);
   assert.equal((result.match(/\[simulated\] MIDI clock start/g) || []).length, 1);
   assert.equal((result.match(/\[simulated\] MIDI clock stop/g) || []).length, 1);

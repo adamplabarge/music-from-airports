@@ -1,10 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Note, Scale } from '@tonaljs/tonal';
-import { chooseScale, clockBpm, createVoice } from '../src/music.js';
+import { chooseScale, clockBpm, createVoice as createFlightVoice } from '../src/music.js';
 
 const config = { centerNote: 'C5', scale: ['major pentatonic'], maxNote: 'G9' };
 const weather = { temperature: 12, windSpeed: 10, relativeHumidity: 50 };
+const noFlights = { airborne: 0, climbing: 0, descending: 0 };
+const createVoice = (settings, voiceIndex, random) => {
+  const next = createFlightVoice(settings, voiceIndex, random);
+  return (observation, scale = settings.scale[0]) => next(observation, scale, noFlights);
+};
 
 test('voices choose scale notes without repeating any of their last three notes', () => {
   const allowed = new Set(Scale.get('C major pentatonic').notes.map((note) => Note.get(note).chroma));
@@ -119,4 +124,23 @@ test('temperature shifts the weighted choice towards higher notes', () => {
   const cold = createVoice(config, 0, () => 0.5)({ ...weather, temperature: -4 });
   const warm = createVoice(config, 0, () => 0.5)({ ...weather, temperature: 28 });
   assert.ok(warm.note > cold.note);
+});
+
+test('flight activity biases the two voices in opposite directions and shortens spacing', () => {
+  const flights = { airborne: 20, climbing: 12, descending: 12 };
+  for (const voiceIndex of [0, 1]) {
+    const quiet = createFlightVoice(config, voiceIndex, () => 0.5)(weather, config.scale[0], noFlights);
+    const busy = createFlightVoice(config, voiceIndex, () => 0.5)(weather, config.scale[0], flights);
+    assert.equal(busy.intervalMs, quiet.intervalMs - 10000);
+    assert.equal(busy.durationMs, quiet.durationMs);
+    assert.equal(busy.velocity, quiet.velocity);
+    assert.ok(voiceIndex === 0 ? busy.note > quiet.note : busy.note < quiet.note);
+    const capped = createFlightVoice(config, voiceIndex, () => 0.5)(
+      weather, config.scale[0], { airborne: 100, climbing: 100, descending: 100 });
+    assert.deepEqual(capped, busy);
+  }
+  const fastest = createFlightVoice(config, 0, () => 0)(
+    { ...weather, windSpeed: 60, relativeHumidity: 100 }, config.scale[0], flights);
+  assert.equal(fastest.intervalMs, 20000);
+  assert.equal(fastest.durationMs, 15000);
 });

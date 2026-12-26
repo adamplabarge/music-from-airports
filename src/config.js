@@ -4,9 +4,11 @@ import { notesForVoice } from './music.js';
 
 export async function loadConfig(path = 'config.json') {
   const config = JSON.parse(await readFile(path, 'utf8'));
-  if (typeof config.station !== 'string' || !/^[A-Z0-9]{4}$/.test(config.station)) {
-    throw new Error('station must be a four-character NWS station ID, such as KPDX');
+  const airports = JSON.parse(await readFile(new URL('../airports.json', import.meta.url), 'utf8'));
+  if (typeof config.airport !== 'string' || !Object.hasOwn(airports, config.airport)) {
+    throw new Error('airport must be a supported airport code from airports.json, such as PDX (replace the old station setting)');
   }
+  config.airportDetails = airports[config.airport];
   if (typeof config.userAgent !== 'string' || !config.userAgent.trim() || /[\r\n]/.test(config.userAgent)) {
     throw new Error('userAgent must be a non-empty single-line identifier');
   }

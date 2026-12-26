@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { loadConfig } from './config.js';
 import { fetchObservation } from './weather.js';
+import { fetchFlights } from './flights.js';
 import { chooseScale, clockBpm, createVoice } from './music.js';
 import { listPorts, openOutput } from './midi.js';
 import { playClock } from './clock.js';
@@ -39,10 +40,18 @@ function logObservation(weather, station, beatsPerNote, divider, scale) {
   }
 }
 
-async function playVoice(output, channel, nextNote, getWeather, getScale, signal, once, offset) {
+function logFlights(flights, airport) {
+  console.log(`${airport} nearby aircraft at ${new Date(flights.timestamp).toISOString()}: ` +
+    `${flights.airborne} airborne, ${flights.climbing} climbing, ${flights.descending} descending`);
+  if (Date.now() - flights.timestamp > 30 * 60 * 1000) {
+    console.warn('Warning: aircraft snapshot is more than 30 minutes old.');
+  }
+}
+
+async function playVoice(output, channel, nextNote, getWeather, getScale, getFlights, signal, once, offset) {
   if (!once && offset) await sleep(offset, undefined, { signal });
   do {
-    const event = nextNote(getWeather(), getScale());
+    const event = nextNote(getWeather(), getScale(), getFlights());
     console.log(`Channel ${channel}: note ${event.note}, duration ${event.durationMs} ms`);
     output.noteOn(channel, event.note, event.velocity);
     try {
@@ -72,10 +81,14 @@ async function main() {
   let clockTask;
   let clockFailure;
   try {
-    let weather = await fetchObservation(config, controller.signal);
+    let [weather, flights] = await Promise.all([
+      fetchObservation(config, controller.signal),
+      fetchFlights(config, controller.signal)
+    ]);
     let scale = chooseScale(config.scale);
     output = await openOutput(options.port);
-    logObservation(weather, config.station, config.clockBeatsPerNote, config.clockDivider, scale);
+    logObservation(weather, config.airportDetails.station, config.clockBeatsPerNote, config.clockDivider, scale);
+    logFlights(flights, config.airport);
     clockTask = playClock(output, () => weather, config.clockBeatsPerNote, config.clockDivider, controller.signal).catch((error) => {
       if (controller.signal.aborted && error.name === 'AbortError') return;
       clockFailure = error;
@@ -85,16 +98,27 @@ async function main() {
       refreshTask = (async () => {
         while (!controller.signal.aborted) {
           await sleep(config.pollMinutes * 60000, undefined, { signal: controller.signal });
-          try {
-            const latest = await fetchObservation(config, controller.signal);
+          const [weatherResult, flightsResult] = await Promise.allSettled([
+            fetchObservation(config, controller.signal),
+            fetchFlights(config, controller.signal)
+          ]);
+          if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+          if (weatherResult.status === 'fulfilled') {
+            const latest = weatherResult.value;
             if (latest.timestamp >= weather.timestamp) weather = latest;
             else console.warn('NWS returned an older observation; keeping the previous reading.');
             scale = chooseScale(config.scale, scale);
-          } catch (error) {
-            if (controller.signal.aborted) throw error;
-            console.error(`Weather refresh failed; continuing with last observation: ${error.message}`);
+          } else {
+            console.error(`Weather refresh failed; continuing with last observation: ${weatherResult.reason.message}`);
           }
-          logObservation(weather, config.station, config.clockBeatsPerNote, config.clockDivider, scale);
+          if (flightsResult.status === 'fulfilled') {
+            if (flightsResult.value.timestamp >= flights.timestamp) flights = flightsResult.value;
+            else console.warn('adsb.lol returned an older snapshot; keeping the previous aircraft data.');
+          } else {
+            console.error(`Aircraft refresh failed; continuing with last snapshot: ${flightsResult.reason.message}`);
+          }
+          logObservation(weather, config.airportDetails.station, config.clockBeatsPerNote, config.clockDivider, scale);
+          logFlights(flights, config.airport);
         }
       })().catch((error) => {
         if (controller.signal.aborted && error.name === 'AbortError') return;
@@ -103,7 +127,7 @@ async function main() {
       });
     }
     const voices = config.channels.map((channel, i) =>
-      playVoice(output, channel, createVoice(config, i), () => weather, () => scale, controller.signal, options.once,
+      playVoice(output, channel, createVoice(config, i), () => weather, () => scale, () => flights, controller.signal, options.once,
         i === 0 || options.once ? 0 : Math.round(Math.random() * 10000))
         .catch((error) => {
           controller.abort();

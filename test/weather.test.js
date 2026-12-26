@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseObservation } from '../src/weather.js';
+import { fetchObservation, parseObservation } from '../src/weather.js';
 
 const observation = () => ({
   properties: {
@@ -29,4 +29,18 @@ test('rejects missing data, unexpected units and invalid timestamps', () => {
   const invalidDate = observation();
   invalidDate.properties.timestamp = 'not a timestamp';
   assert.throws(() => parseObservation(invalidDate), /timestamp/);
+});
+
+test('fetches weather from the selected airport station', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, 'https://api.weather.gov/stations/KSFO/observations/latest');
+    assert.equal(options.headers['User-Agent'], 'test-app');
+    return { ok: true, json: async () => observation() };
+  };
+  const result = await fetchObservation({
+    airportDetails: { station: 'KSFO' }, userAgent: 'test-app'
+  }, new AbortController().signal);
+  assert.equal(result.temperature, 0);
 });

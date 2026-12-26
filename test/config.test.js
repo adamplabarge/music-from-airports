@@ -5,6 +5,37 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig } from '../src/config.js';
 
+test('airport catalog provides at least 52 valid airport definitions', async () => {
+  const airports = JSON.parse(await readFile('airports.json', 'utf8'));
+  assert.ok(Object.keys(airports).length >= 52);
+  for (const [code, airport] of Object.entries(airports)) {
+    assert.match(code, /^[A-Z]{3}$/);
+    assert.ok(typeof airport.name === 'string' && airport.name.trim());
+    assert.match(airport.station, /^[A-Z0-9]{4}$/);
+    assert.ok(Number.isFinite(airport.latitude) && Math.abs(airport.latitude) <= 90);
+    assert.ok(Number.isFinite(airport.longitude) && Math.abs(airport.longitude) <= 180);
+  }
+});
+
+test('resolves supported airport codes and rejects obsolete or unknown stations', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'airport-config-'));
+  const path = join(dir, 'config.json');
+  t.after(async () => { await unlink(path); await rmdir(dir); });
+  const config = JSON.parse(await readFile('config.json', 'utf8'));
+  for (const [airport, station] of [['PDX', 'KPDX'], ['SFO', 'KSFO'], ['LAX', 'KLAX']]) {
+    await writeFile(path, JSON.stringify({ ...config, airport }));
+    assert.equal((await loadConfig(path)).airportDetails.station, station);
+  }
+  for (const airport of ['KPDX', 'pdx', 'ZZZ', '__proto__', null]) {
+    await writeFile(path, JSON.stringify({ ...config, airport }));
+    await assert.rejects(loadConfig(path), /airport/);
+  }
+  delete config.airport;
+  config.station = 'KPDX';
+  await writeFile(path, JSON.stringify(config));
+  await assert.rejects(loadConfig(path), /replace the old station/);
+});
+
 test('clock beat count defaults for existing configs and rejects invalid values', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'weather-config-'));
   const path = join(dir, 'config.json');
