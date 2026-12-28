@@ -148,6 +148,12 @@ test('switches scale on successful polls, keeps it on failure, and stops the clo
   ], { encoding: 'utf8', stdio: 'pipe', timeout: 5000 });
   assert.equal((once.match(/\[simulated\] MIDI clock start/g) || []).length, 1);
   assert.equal((once.match(/\[simulated\] MIDI clock stop/g) || []).length, 1);
+  assert.deepEqual(once.match(/\[simulated\] channel [12] note (?:on|off)/g), [
+    '[simulated] channel 1 note on',
+    '[simulated] channel 1 note off',
+    '[simulated] channel 2 note on',
+    '[simulated] channel 2 note off'
+  ]);
 });
 
 test('validates all selected outputs and preserves exact names containing commas', async () => {

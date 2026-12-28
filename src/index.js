@@ -2,7 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { loadConfig } from './config.js';
 import { fetchObservation } from './weather.js';
 import { fetchFlights } from './flights.js';
-import { chooseScale, clockBpm, createVoice } from './music.js';
+import { chooseScale, clockBpm, createVoice, initialVoiceOffset } from './music.js';
 import { listPorts, openOutput } from './midi.js';
 import { playClock } from './clock.js';
 
@@ -48,10 +48,11 @@ function logFlights(flights, airport) {
   }
 }
 
-async function playVoice(output, channel, nextNote, getWeather, getScale, getFlights, signal, once, offset) {
-  if (!once && offset) await sleep(offset, undefined, { signal });
+async function playVoice(output, channel, nextNote, getWeather, getScale, getFlights, signal, once, offset, firstEvent) {
+  if (offset) await sleep(offset, undefined, { signal });
   do {
-    const event = nextNote(getWeather(), getScale(), getFlights());
+    const event = firstEvent ?? nextNote(getWeather(), getScale(), getFlights());
+    firstEvent = undefined;
     console.log(`Channel ${channel}: note ${event.note}, duration ${event.durationMs} ms`);
     output.noteOn(channel, event.note, event.velocity);
     try {
@@ -126,9 +127,13 @@ async function main() {
         controller.abort();
       });
     }
+    const generators = config.channels.map((_, i) => createVoice(config, i));
+    const firstEvent = generators[0](weather, scale, flights);
+    const secondOffset = initialVoiceOffset(weather.windSpeed, config.clockBeatsPerNote, config.clockDivider,
+      firstEvent.durationMs, options.once ? () => 0 : Math.random);
     const voices = config.channels.map((channel, i) =>
-      playVoice(output, channel, createVoice(config, i), () => weather, () => scale, () => flights, controller.signal, options.once,
-        i === 0 || options.once ? 0 : Math.round(Math.random() * 10000))
+      playVoice(output, channel, generators[i], () => weather, () => scale, () => flights, controller.signal, options.once,
+        i === 0 ? 0 : secondOffset, i === 0 ? firstEvent : undefined)
         .catch((error) => {
           controller.abort();
           throw error;

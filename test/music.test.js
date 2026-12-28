@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Note, Scale } from '@tonaljs/tonal';
-import { chooseScale, clockBpm, createVoice as createFlightVoice } from '../src/music.js';
+import { chooseScale, clockBpm, createVoice as createFlightVoice, initialVoiceOffset } from '../src/music.js';
 
 const config = { centerNote: 'C5', scale: ['major pentatonic'], maxNote: 'G9' };
 const weather = { temperature: 12, windSpeed: 10, relativeHumidity: 50 };
@@ -86,11 +86,11 @@ test('wind controls spacing and humidity controls duration within safe bounds', 
   const calm = next({ ...weather, windSpeed: 0, relativeHumidity: 0 });
   const windy = next({ ...weather, windSpeed: 100, relativeHumidity: 200 });
   assert.equal(calm.intervalMs, 52500);
-  assert.equal(calm.durationMs, 6000);
+  assert.equal(calm.durationMs, 4800);
   assert.equal(windy.intervalMs, 37500);
-  assert.equal(windy.durationMs, 15000);
+  assert.equal(windy.durationMs, 12000);
   assert.ok(windy.durationMs < windy.intervalMs);
-  assert.equal(next({ ...weather, relativeHumidity: 50 }).durationMs, 10500);
+  assert.equal(next({ ...weather, relativeHumidity: 50 }).durationMs, 8400);
 });
 
 test('note timing varies between voices and successive notes within wind-dependent bounds', () => {
@@ -103,7 +103,7 @@ test('note timing varies between voices and successive notes within wind-depende
   assert.equal(lower(windy).intervalMs, 30000);
   assert.equal(upper(windy).intervalMs, 45000);
 
-  const draws = [0.5, 0, 0.5, 0.75];
+  const draws = [0.5, 0, 0.5, 0.5, 0.75, 0.5];
   const next = createVoice(config, 0, () => draws.shift());
   assert.equal(next(weather).intervalMs, 42500);
   assert.equal(next(weather).intervalMs, 53750);
@@ -118,6 +118,13 @@ test('clock tempo retains its wind mapping and configured scale factor', () => {
   assert.equal(clockBpm(30, 16, 1), clockBpm(30, 16, 2) * 2);
   assert.equal(clockBpm(30, 16, 4), clockBpm(30, 16, 2) / 2);
   assert.ok(Math.abs(clockBpm(30, 16, 2) - 480000 / 12600) < 1e-10);
+});
+
+test('the second voice starts on a later beat after the first gate ends', () => {
+  assert.equal(initialVoiceOffset(0, 16, 2, 6000, () => 0), 6750);
+  assert.equal(initialVoiceOffset(0, 16, 2, 6000, () => 1 - Number.EPSILON), 33750);
+  assert.equal(initialVoiceOffset(60, 16, 2, 15000, () => 0), 15300);
+  assert.ok(initialVoiceOffset(60, 1, 1, 15000, () => 0) > 15000);
 });
 
 test('temperature shifts the weighted choice towards higher notes', () => {
@@ -142,5 +149,14 @@ test('flight activity biases the two voices in opposite directions and shortens 
   const fastest = createFlightVoice(config, 0, () => 0)(
     { ...weather, windSpeed: 60, relativeHumidity: 100 }, config.scale[0], flights);
   assert.equal(fastest.intervalMs, 20000);
-  assert.equal(fastest.durationMs, 15000);
+  assert.equal(fastest.durationMs, 9000);
+});
+
+test('gate durations vary independently for voices and successive notes', () => {
+  const draws = [0.5, 0.5, 0, 0.5, 0.5, 1 - Number.EPSILON];
+  const next = createVoice(config, 0, () => draws.shift());
+  assert.equal(next(weather).durationMs, 6300);
+  assert.equal(next(weather).durationMs, 10500);
+  assert.equal(createVoice(config, 1, () => 0)(weather).durationMs, 6300);
+  assert.equal(createVoice(config, 1, () => 1 - Number.EPSILON)(weather).durationMs, 10500);
 });

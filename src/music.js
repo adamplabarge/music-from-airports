@@ -7,6 +7,14 @@ export function clockBpm(windSpeed, beatsPerNote, divider) {
   return 60000 * beatsPerNote / (referenceInterval * divider);
 }
 
+export function initialVoiceOffset(windSpeed, beatsPerNote, divider, firstDurationMs, random = Math.random) {
+  const beatMs = 60000 / clockBpm(windSpeed, beatsPerNote, divider);
+  const earliestBeat = Math.floor(firstDurationMs / beatMs) + 1;
+  const latestBeat = Math.max(earliestBeat, beatsPerNote - 1);
+  const beat = earliestBeat + Math.floor(random() * (latestBeat - earliestBeat + 1));
+  return Math.max(firstDurationMs + 1, Math.round(beat * beatMs));
+}
+
 export function chooseScale(scales, currentScale, random = Math.random) {
   const choices = scales.filter((scale) => scale !== currentScale);
   return choices.length ? choices[Math.floor(random() * choices.length)] : currentScale;
@@ -55,12 +63,13 @@ export function createVoice(config, voiceIndex, random = Math.random) {
     previous = chosen;
     recent.push(chosen);
     if (recent.length > 3) recent.shift();
+    const intervalMs = Math.round(45000 - clamp(weather.windSpeed, 0, 60) * 250 +
+      random() * 15000 - clamp(flights.airborne, 0, 20) * 500);
     return {
       note: chosen,
       velocity: 72,
-      durationMs: Math.round(6000 + clamp(weather.relativeHumidity, 0, 100) * 90),
-      intervalMs: Math.round(45000 - clamp(weather.windSpeed, 0, 60) * 250 +
-        random() * 15000 - clamp(flights.airborne, 0, 20) * 500)
+      durationMs: Math.round((6000 + clamp(weather.relativeHumidity, 0, 100) * 90) * (0.6 + random() * 0.4)),
+      intervalMs
     };
   };
 }
