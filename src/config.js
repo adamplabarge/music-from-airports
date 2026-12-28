@@ -28,13 +28,13 @@ export async function loadConfig(path = 'config.json') {
   for (const scale of config.scale) {
     for (const voiceIndex of [0, 1]) notesForVoice(config, voiceIndex, scale);
   }
-  if (!Array.isArray(config.channels) || config.channels.length !== 2 ||
+  if (!Array.isArray(config.channels) || config.channels.length < 1 || config.channels.length > 16 ||
       config.channels.some((channel) => !Number.isInteger(channel) || channel < 1 || channel > 16) ||
-      config.channels[0] === config.channels[1]) {
-    throw new Error('channels must contain two distinct MIDI channels between 1 and 16');
+      new Set(config.channels).size !== config.channels.length) {
+    throw new Error('channels must contain 1 to 16 distinct MIDI channels between 1 and 16');
   }
-  if (!Number.isFinite(config.pollMinutes) || config.pollMinutes < 5 || config.pollMinutes > 1440) {
-    throw new Error('pollMinutes must be between 5 and 1440');
+  if (!Number.isFinite(config.pollMinutes) || config.pollMinutes < 4 || config.pollMinutes > 1440) {
+    throw new Error('pollMinutes must be between 4 and 1440');
   }
   if (config.clockBeatsPerNote === undefined) config.clockBeatsPerNote = 16;
   if (!Number.isInteger(config.clockBeatsPerNote) || config.clockBeatsPerNote < 1 || config.clockBeatsPerNote > 32) {

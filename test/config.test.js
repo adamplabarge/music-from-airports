@@ -52,6 +52,36 @@ test('clock beat count defaults for existing configs and rejects invalid values'
   assert.equal((await loadConfig(path)).clockBeatsPerNote, 8);
 });
 
+test('accepts one to sixteen distinct MIDI channels and rejects invalid channel lists', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'channel-config-'));
+  const path = join(dir, 'config.json');
+  t.after(async () => { await unlink(path); await rmdir(dir); });
+  const config = JSON.parse(await readFile('config.json', 'utf8'));
+  for (const channels of [[10], [1, 2, 10], Array.from({ length: 16 }, (_, index) => index + 1)]) {
+    await writeFile(path, JSON.stringify({ ...config, channels }));
+    assert.deepEqual((await loadConfig(path)).channels, channels);
+  }
+  for (const channels of [[], [0], [17], [1, 1], [1, 2, 1], [1.5], ['10'], null]) {
+    await writeFile(path, JSON.stringify({ ...config, channels }));
+    await assert.rejects(loadConfig(path), /channels/);
+  }
+});
+
+test('polling interval accepts four minutes but rejects shorter intervals', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'poll-config-'));
+  const path = join(dir, 'config.json');
+  t.after(async () => { await unlink(path); await rmdir(dir); });
+  const config = JSON.parse(await readFile('config.json', 'utf8'));
+  for (const pollMinutes of [4, 4.5, 1440]) {
+    await writeFile(path, JSON.stringify({ ...config, pollMinutes }));
+    assert.equal((await loadConfig(path)).pollMinutes, pollMinutes);
+  }
+  for (const pollMinutes of [3.99, 0, 1441, '4', null]) {
+    await writeFile(path, JSON.stringify({ ...config, pollMinutes }));
+    await assert.rejects(loadConfig(path), /pollMinutes must be between 4 and 1440/);
+  }
+});
+
 test('clock divider defaults to two and rejects invalid values', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'weather-config-'));
   const path = join(dir, 'config.json');

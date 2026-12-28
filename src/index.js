@@ -127,13 +127,12 @@ async function main() {
         controller.abort();
       });
     }
-    const generators = config.channels.map((_, i) => createVoice(config, i));
+    const generators = config.channels.map((_, i) => createVoice(config, i % 2));
     const firstEvent = generators[0](weather, scale, flights);
-    const secondOffset = initialVoiceOffset(weather.windSpeed, config.clockBeatsPerNote, config.clockDivider,
-      firstEvent.durationMs, options.once ? () => 0 : Math.random);
     const voices = config.channels.map((channel, i) =>
       playVoice(output, channel, generators[i], () => weather, () => scale, () => flights, controller.signal, options.once,
-        i === 0 ? 0 : secondOffset, i === 0 ? firstEvent : undefined)
+        i === 0 ? 0 : initialVoiceOffset(weather.windSpeed, config.clockBeatsPerNote, config.clockDivider,
+          firstEvent.durationMs, options.once ? () => 0 : Math.random), i === 0 ? firstEvent : undefined)
         .catch((error) => {
           controller.abort();
           throw error;

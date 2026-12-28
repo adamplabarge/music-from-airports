@@ -14,7 +14,7 @@ test('resolves an output by its listed number or exact name', () => {
   assert.throws(() => resolvePort(['same', 'same'], 1), /ambiguous/);
 });
 
-test('routes both MIDI channels to the selected virtual output', async () => {
+test('routes MIDI channels to the selected virtual output', async () => {
   const received = [];
   JZZ.addMidiOut('Weather test first', JZZ.Widget({
     _receive: (message) => received.push(['first', ...message])
@@ -29,14 +29,22 @@ test('routes both MIDI channels to the selected virtual output', async () => {
   const output = await openOutput(index);
   output.noteOn(1, 60, 72);
   output.noteOn(2, 64, 72);
+  output.noteOn(10, 65, 80);
+  output.noteOn(16, 67, 96);
   output.noteOff(1, 60);
   output.noteOff(2, 64);
+  output.noteOff(10, 65);
+  output.noteOff(16, 67);
   await output.close();
   assert.deepEqual(received, [
     ['second', 0x90, 60, 72],
     ['second', 0x91, 64, 72],
+    ['second', 0x99, 65, 80],
+    ['second', 0x9f, 67, 96],
     ['second', 0x80, 60, 64],
-    ['second', 0x81, 64, 64]
+    ['second', 0x81, 64, 64],
+    ['second', 0x89, 65, 64],
+    ['second', 0x8f, 67, 64]
   ]);
 });
 
@@ -93,6 +101,7 @@ test('switches scale on successful polls, keeps it on failure, and stops the clo
       const config = JSON.parse(contents);
       config.scale = ['major pentatonic', 'dorian'];
       config.clockDivider = 4;
+      config.channels = [1, 2, 10];
       return JSON.stringify(config);
     };
     Math.random = () => 0;
@@ -156,6 +165,19 @@ test('switches scale on successful polls, keeps it on failure, and stops the clo
   ]);
   assert.match(once, /\[simulated\] channel 1 note on \d+ velocity 52/);
   assert.match(once, /\[simulated\] channel 2 note on \d+ velocity 48/);
+  assert.match(once, /\[simulated\] channel 10 note on \d+ velocity 52/);
+  assert.match(once, /\[simulated\] channel 10 note off \d+/);
+
+  for (const channels of [[10], Array.from({ length: 16 }, (_, index) => index + 1)]) {
+    const channelPreload = oncePreload.replace('config.channels = [1, 2, 10];', `config.channels = ${JSON.stringify(channels)};`);
+    const playback = execFileSync(process.execPath, [
+      '--import', `data:text/javascript,${encodeURIComponent(channelPreload)}`, 'src/index.js', '--once'
+    ], { encoding: 'utf8', stdio: 'pipe', timeout: 5000 });
+    for (const channel of channels) {
+      assert.match(playback, new RegExp(`\\[simulated\\] channel ${channel} note on \\d+ velocity \\d+`));
+      assert.match(playback, new RegExp(`\\[simulated\\] channel ${channel} note off \\d+`));
+    }
+  }
 });
 
 test('validates all selected outputs and preserves exact names containing commas', async () => {

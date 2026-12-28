@@ -4,7 +4,7 @@
   "centerNote": "C3",
   "maxNote": "C6",
   "scale": ["major pentatonic", "dorian", "minor pentatonic"],
-  "channels": [1, 2],
+  "channels": [1, 2, 10],
   "pollMinutes": 10,
   "clockBeatsPerNote": 16,
   "clockDivider": 2
