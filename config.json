@@ -2,7 +2,7 @@
   "airport": "PDX",
   "userAgent": "music-from-airports/0.1",
   "centerNote": "C3",
-  "maxNote": "C6",
+  "maxNote": "B6",
   "scale": ["major pentatonic", "dorian", "minor pentatonic"],
   "channels": [1, 2, 10],
   "pollMinutes": 10,

@@ -2,9 +2,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { loadConfig } from './config.js';
 import { fetchObservation } from './weather.js';
 import { fetchFlights } from './flights.js';
-import { chooseScale, clockBpm, createVoice, initialVoiceOffset } from './music.js';
+import { chooseScale, clockBpm } from './music.js';
 import { listPorts, openOutput } from './midi.js';
 import { playClock } from './clock.js';
+import { createPlayback } from './playback.js';
 
 function argumentsFrom(argv) {
   const options = { once: false, port: null, list: false };
@@ -49,22 +50,6 @@ function logFlights(flights, airport) {
   }
 }
 
-async function playVoice(output, channel, nextNote, getWeather, getScale, getFlights, signal, once, offset, firstEvent) {
-  if (offset) await sleep(offset, undefined, { signal });
-  do {
-    const event = firstEvent ?? nextNote(getWeather(), getScale(), getFlights());
-    firstEvent = undefined;
-    console.log(`Channel ${channel}: note ${event.note}, velocity ${event.velocity}, duration ${event.durationMs} ms`);
-    output.noteOn(channel, event.note, event.velocity);
-    try {
-      await sleep(event.durationMs, undefined, { signal });
-    } finally {
-      output.noteOff(channel, event.note);
-    }
-    if (!once) await sleep(event.intervalMs - event.durationMs, undefined, { signal });
-  } while (!once && !signal.aborted);
-}
-
 async function main() {
   const options = argumentsFrom(process.argv.slice(2));
   if (options.list) {
@@ -82,6 +67,7 @@ async function main() {
   let refreshFailure;
   let clockTask;
   let clockFailure;
+  let playback;
   try {
     let [weather, flights] = await Promise.all([
       fetchObservation(config, controller.signal),
@@ -91,7 +77,9 @@ async function main() {
     output = await openOutput(options.port);
     logObservation(weather, config.airportDetails.station, config.clockBeatsPerNote, config.clockDivider, scale);
     logFlights(flights, config.airport);
-    clockTask = playClock(output, () => weather, config.clockBeatsPerNote, config.clockDivider, controller.signal).catch((error) => {
+    playback = createPlayback(output, config, () => weather, () => scale, () => flights, options.once, stop);
+    clockTask = playClock(output, () => weather, config.clockBeatsPerNote, config.clockDivider, controller.signal,
+      undefined, () => playback.tick()).catch((error) => {
       if (controller.signal.aborted && error.name === 'AbortError') return;
       clockFailure = error;
       controller.abort();
@@ -128,28 +116,18 @@ async function main() {
         controller.abort();
       });
     }
-    const generators = config.channels.map((_, i) => createVoice(config, i % 2));
-    const firstEvent = generators[0](weather, scale, flights);
-    const voices = config.channels.map((channel, i) =>
-      playVoice(output, channel, generators[i], () => weather, () => scale, () => flights, controller.signal, options.once,
-        i === 0 ? 0 : initialVoiceOffset(weather.windSpeed, config.clockBeatsPerNote, config.clockDivider,
-          firstEvent.durationMs, options.once ? () => 0 : Math.random), i === 0 ? firstEvent : undefined)
-        .catch((error) => {
-          controller.abort();
-          throw error;
-        }));
-    const results = await Promise.allSettled(voices);
-    controller.abort();
     await clockTask;
-    const failure = results.find((result) => result.status === 'rejected' && result.reason.name !== 'AbortError');
-    if (failure) throw failure.reason;
     if (refreshFailure) throw refreshFailure;
     if (clockFailure) throw clockFailure;
   } finally {
     controller.abort();
     if (refreshTask) await refreshTask;
     if (clockTask) await clockTask;
-    if (output) await output.close();
+    try {
+      if (playback) playback.stop();
+    } finally {
+      if (output) await output.close();
+    }
     process.removeListener('SIGINT', stop);
     process.removeListener('SIGTERM', stop);
   }

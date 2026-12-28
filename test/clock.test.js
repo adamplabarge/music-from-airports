@@ -42,3 +42,22 @@ test('clock stops if sending a tick fails', async () => {
   await assert.rejects(playClock(output, () => ({ windSpeed: 0 }), 16, 2, new AbortController().signal), /MIDI send failed/);
   assert.deepEqual(events, ['start', 'stop']);
 });
+
+test('playback callbacks run on the same ticks as the MIDI clock', async () => {
+  const controller = new AbortController();
+  const events = [];
+  let now = 0;
+  const output = {
+    clockStart() {},
+    clockTick() { events.push(['clock', now]); },
+    clockStop() {}
+  };
+  await playClock(output, () => ({ windSpeed: 0 }), 16, 2, controller.signal,
+    { now: () => now, sleep: async (delay) => { now += delay; } },
+    () => {
+      events.push(['playback', now]);
+      if (events.length === 6) controller.abort();
+    });
+  assert.deepEqual(events.map(([type]) => type), ['clock', 'playback', 'clock', 'playback', 'clock', 'playback']);
+  assert.equal(events[4][1], events[5][1]);
+});

@@ -1,18 +1,13 @@
 import { Note, Scale } from '@tonaljs/tonal';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+export const TICKS_PER_BEAT = 24;
+export const PHRASE_BEATS = 16;
+const PHRASE_TICKS = PHRASE_BEATS * TICKS_PER_BEAT;
 
 export function clockBpm(windSpeed, beatsPerNote, divider) {
   const referenceInterval = Math.round(18000 - clamp(windSpeed, 0, 60) * 180);
   return 60000 * beatsPerNote / (referenceInterval * divider);
-}
-
-export function initialVoiceOffset(windSpeed, beatsPerNote, divider, firstDurationMs, random = Math.random) {
-  const beatMs = 60000 / clockBpm(windSpeed, beatsPerNote, divider);
-  const earliestBeat = Math.floor(firstDurationMs / beatMs) + 1;
-  const latestBeat = Math.max(earliestBeat, beatsPerNote - 1);
-  const beat = earliestBeat + Math.floor(random() * (latestBeat - earliestBeat + 1));
-  return Math.max(firstDurationMs + 1, Math.round(beat * beatMs));
 }
 
 export function chooseScale(scales, currentScale, random = Math.random) {
@@ -20,57 +15,53 @@ export function chooseScale(scales, currentScale, random = Math.random) {
   return choices.length ? choices[Math.floor(random() * choices.length)] : currentScale;
 }
 
-export function notesForVoice(config, voiceIndex, scale) {
-  const center = Note.get(config.centerNote).midi - voiceIndex * 12;
-  const pitchClasses = new Set(Scale.get(`${Note.get(config.centerNote).pc} ${scale}`).notes
-    .map((note) => Note.get(note).chroma));
-  const lowest = Math.max(0, center - 24);
-  const highest = Math.min(127, center + 12, Note.get(config.maxNote).midi);
-  const notes = [];
-  for (let midi = lowest; midi <= highest; midi++) {
-    if (pitchClasses.has(Note.get(Note.fromMidi(midi)).chroma)) notes.push(midi);
-  }
-  if (notes.length < 4) {
-    throw new Error(`maxNote must allow at least four notes of ${scale} for each voice; adjust maxNote, centerNote or scale`);
-  }
-  return notes;
+export function temperatureOctave(temperature) {
+  return clamp(Math.floor((temperature - (-160 / 9)) / (500 / 9) * 8), 0, 7);
 }
 
-export function createVoice(config, voiceIndex, random = Math.random) {
-  const center = Note.get(config.centerNote).midi - voiceIndex * 12;
-  const scales = new Map(config.scale.map((scale) => [scale, notesForVoice(config, voiceIndex, scale)]));
-  const recent = [];
-  let previous = center;
+export function noteCounts(flights) {
+  const left = clamp(flights.descending, 1, 4);
+  const right = flights.climbing === 0 && flights.descending === 0
+    ? 1 : Math.min(8, Math.max(1, flights.climbing, left + 1));
+  return { right, left };
+}
 
-  return (weather, scale, flights) => {
-    const directionalCount = voiceIndex === 0 ? flights.climbing : flights.descending;
-    const target = center + clamp((weather.temperature - 12) / 2, -8, 8) +
-      clamp(directionalCount, 0, 12) * (voiceIndex === 0 ? 0.5 : -0.5);
-    const notes = scales.get(scale);
-    if (!notes) throw new Error(`Scale not configured: ${scale}`);
-    const choices = notes.filter((note) => !recent.includes(note));
-    const weights = choices.map((note) =>
-      1 / (1 + Math.abs(note - target) * 0.35 + Math.abs(note - previous) * 0.2));
-    let draw = random() * weights.reduce((sum, weight) => sum + weight, 0);
-    let chosen = choices.at(-1);
-    for (let i = 0; i < choices.length; i++) {
-      draw -= weights[i];
-      if (draw < 0) {
-        chosen = choices[i];
-        break;
-      }
+export function createPhrase(config, weather, scale, flights, random = Math.random) {
+  if (!config.scale.includes(scale)) throw new Error(`Scale not configured: ${scale}`);
+  const root = Note.get(config.centerNote).chroma;
+  const pitchClasses = new Set(Scale.get(`${Note.get(config.centerNote).pc} ${scale}`).notes
+    .map((note) => Note.get(note).chroma));
+  const highestOctave = Math.min(7, Math.floor((Note.get(config.maxNote).midi - 11) / 12));
+  let rightOctave = clamp(temperatureOctave(weather.temperature), 1, highestOctave);
+  if (random() < 0.25) {
+    rightOctave = clamp(rightOctave + (random() < 0.5 ? -1 : 1), 1, highestOctave);
+  }
+  const { right, left } = noteCounts(flights);
+  const velocity = Math.round(50 + clamp(weather.relativeHumidity, 0, 100) * 77 / 100);
+  const gateRatio = 1 - 0.75 * clamp(weather.windSpeed, 0, 60) / 60;
+  const swingTicks = Math.round(3 * clamp(flights.airborne, 0, 20) / 20);
+  const events = [];
+
+  config.channels.forEach((channel, index) => {
+    const isRight = channel === 1 || (channel !== 2 && index % 2 === 0);
+    const count = isRight ? right : left;
+    const octave = isRight ? rightOctave : rightOctave - 1;
+    const choices = Array.from({ length: 12 }, (_, i) => octave * 12 + i)
+      .filter((note) => pitchClasses.has(note % 12));
+    const starts = Array.from({ length: count }, (_, i) => {
+      const beat = Math.floor(i * PHRASE_BEATS / count);
+      return beat * TICKS_PER_BEAT + (i === 0 ? 0 : Math.floor(random() * (swingTicks + 1)));
+    });
+    let previous;
+    for (let i = 0; i < count; i++) {
+      const available = choices.filter((note) => note !== previous);
+      const note = !isRight && i === 0 ? octave * 12 + root
+        : available[Math.floor(random() * available.length)];
+      const slot = (starts[i + 1] ?? PHRASE_TICKS) - starts[i];
+      const duration = Math.max(1, Math.min(slot - 1, Math.round(slot * gateRatio)));
+      events.push({ channel, note, velocity, tick: starts[i], offTick: starts[i] + duration });
+      previous = note;
     }
-    previous = chosen;
-    recent.push(chosen);
-    if (recent.length > 3) recent.shift();
-    const previousIntervalMs = Math.round(45000 - clamp(weather.windSpeed, 0, 60) * 250 +
-      random() * 15000 - clamp(flights.airborne, 0, 20) * 500);
-    const durationMs = Math.round((6000 + clamp(weather.relativeHumidity, 0, 100) * 90) * (0.6 + random() * 0.4));
-    return {
-      note: chosen,
-      velocity: 48 + 4 * clamp(directionalCount, 0, 12),
-      durationMs,
-      intervalMs: durationMs + Math.round((previousIntervalMs - durationMs) / 2)
-    };
-  };
+  });
+  return events;
 }

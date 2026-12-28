@@ -148,7 +148,7 @@ test('switches scale on successful polls, keeps it on failure, and stops the clo
   assert.equal((result.match(/\[simulated\] MIDI clock start/g) || []).length, 1);
   assert.equal((result.match(/\[simulated\] MIDI clock stop/g) || []).length, 1);
 
-  const oncePreload = `${preload}
+  const oncePreload = `${preload.replace('config.clockDivider = 4;', 'config.clockDivider = 1;')}
     timers.setTimeout = (delay, value, options) => sleep(1, value, options);
     syncBuiltinESMExports();
   `;
@@ -163,9 +163,9 @@ test('switches scale on successful polls, keeps it on failure, and stops the clo
     '[simulated] channel 2 note on',
     '[simulated] channel 2 note off'
   ]);
-  assert.match(once, /\[simulated\] channel 1 note on \d+ velocity 52/);
-  assert.match(once, /\[simulated\] channel 2 note on \d+ velocity 48/);
-  assert.match(once, /\[simulated\] channel 10 note on \d+ velocity 52/);
+  assert.match(once, /\[simulated\] channel 1 note on \d+ velocity 112/);
+  assert.match(once, /\[simulated\] channel 2 note on \d+ velocity 112/);
+  assert.match(once, /\[simulated\] channel 10 note on \d+ velocity 112/);
   assert.match(once, /\[simulated\] channel 10 note off \d+/);
 
   for (const channels of [[10], Array.from({ length: 16 }, (_, index) => index + 1)]) {

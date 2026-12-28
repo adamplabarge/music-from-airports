@@ -100,7 +100,7 @@ test('clock divider defaults to two and rejects invalid values', async (t) => {
   }
 });
 
-test('maximum note defaults safely and must leave enough notes for both voices', async (t) => {
+test('maximum note defaults safely and must leave two complete octaves', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'weather-config-'));
   const path = join(dir, 'config.json');
   t.after(async () => { await unlink(path); await rmdir(dir); });
@@ -108,7 +108,7 @@ test('maximum note defaults safely and must leave enough notes for both voices',
   delete config.maxNote;
   await writeFile(path, JSON.stringify(config));
   assert.equal((await loadConfig(path)).maxNote, 'C4');
-  for (const value of ['not a note', 'C10', null, 'C1']) {
+  for (const value of ['not a note', 'C10', null, 'A0']) {
     await writeFile(path, JSON.stringify({ ...config, maxNote: value }));
     await assert.rejects(loadConfig(path), /maxNote/);
   }
@@ -125,8 +125,6 @@ test('validates every configured scale and supports legacy single-scale configs'
     await writeFile(path, JSON.stringify({ ...config, scale }));
     await assert.rejects(loadConfig(path), /scale/i);
   }
-  await writeFile(path, JSON.stringify({ ...config, maxNote: 'F1', scale: ['major', 'major pentatonic'] }));
-  await assert.rejects(loadConfig(path), /major pentatonic/);
   await writeFile(path, JSON.stringify({ ...config, scale: 'dorian' }));
   assert.deepEqual((await loadConfig(path)).scale, ['dorian']);
   await writeFile(path, JSON.stringify({ ...config, scale: ['major pentatonic', 'dorian'] }));

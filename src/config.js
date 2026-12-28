@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises';
 import { Note, Scale } from '@tonaljs/tonal';
-import { notesForVoice } from './music.js';
 
 export async function loadConfig(path = 'config.json') {
   const config = JSON.parse(await readFile(path, 'utf8'));
@@ -25,8 +24,8 @@ export async function loadConfig(path = 'config.json') {
   if (typeof config.maxNote !== 'string' || Note.get(config.maxNote).midi === null) {
     throw new Error('maxNote must be a valid MIDI note between C-1 and G9');
   }
-  for (const scale of config.scale) {
-    for (const voiceIndex of [0, 1]) notesForVoice(config, voiceIndex, scale);
+  if (Note.get(config.maxNote).midi < 23) {
+    throw new Error('maxNote must allow at least two complete MIDI octaves (B0 or higher)');
   }
   if (!Array.isArray(config.channels) || config.channels.length < 1 || config.channels.length > 16 ||
       config.channels.some((channel) => !Number.isInteger(channel) || channel < 1 || channel > 16) ||
