@@ -63,13 +63,14 @@ export function createVoice(config, voiceIndex, random = Math.random) {
     previous = chosen;
     recent.push(chosen);
     if (recent.length > 3) recent.shift();
-    const intervalMs = Math.round(45000 - clamp(weather.windSpeed, 0, 60) * 250 +
+    const previousIntervalMs = Math.round(45000 - clamp(weather.windSpeed, 0, 60) * 250 +
       random() * 15000 - clamp(flights.airborne, 0, 20) * 500);
+    const durationMs = Math.round((6000 + clamp(weather.relativeHumidity, 0, 100) * 90) * (0.6 + random() * 0.4));
     return {
       note: chosen,
       velocity: 48 + 4 * clamp(directionalCount, 0, 12),
-      durationMs: Math.round((6000 + clamp(weather.relativeHumidity, 0, 100) * 90) * (0.6 + random() * 0.4)),
-      intervalMs
+      durationMs,
+      intervalMs: durationMs + Math.round((previousIntervalMs - durationMs) / 2)
     };
   };
 }
