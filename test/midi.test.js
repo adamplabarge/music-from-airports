@@ -154,6 +154,8 @@ test('switches scale on successful polls, keeps it on failure, and stops the clo
     '[simulated] channel 2 note on',
     '[simulated] channel 2 note off'
   ]);
+  assert.match(once, /\[simulated\] channel 1 note on \d+ velocity 52/);
+  assert.match(once, /\[simulated\] channel 2 note on \d+ velocity 48/);
 });
 
 test('validates all selected outputs and preserves exact names containing commas', async () => {

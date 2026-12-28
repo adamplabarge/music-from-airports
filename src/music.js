@@ -67,7 +67,7 @@ export function createVoice(config, voiceIndex, random = Math.random) {
       random() * 15000 - clamp(flights.airborne, 0, 20) * 500);
     return {
       note: chosen,
-      velocity: 72,
+      velocity: 48 + 4 * clamp(directionalCount, 0, 12),
       durationMs: Math.round((6000 + clamp(weather.relativeHumidity, 0, 100) * 90) * (0.6 + random() * 0.4)),
       intervalMs
     };

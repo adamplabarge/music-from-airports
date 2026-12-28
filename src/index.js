@@ -53,7 +53,7 @@ async function playVoice(output, channel, nextNote, getWeather, getScale, getFli
   do {
     const event = firstEvent ?? nextNote(getWeather(), getScale(), getFlights());
     firstEvent = undefined;
-    console.log(`Channel ${channel}: note ${event.note}, duration ${event.durationMs} ms`);
+    console.log(`Channel ${channel}: note ${event.note}, velocity ${event.velocity}, duration ${event.durationMs} ms`);
     output.noteOn(channel, event.note, event.velocity);
     try {
       await sleep(event.durationMs, undefined, { signal });

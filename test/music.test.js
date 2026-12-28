@@ -140,7 +140,8 @@ test('flight activity biases the two voices in opposite directions and shortens 
     const busy = createFlightVoice(config, voiceIndex, () => 0.5)(weather, config.scale[0], flights);
     assert.equal(busy.intervalMs, quiet.intervalMs - 10000);
     assert.equal(busy.durationMs, quiet.durationMs);
-    assert.equal(busy.velocity, quiet.velocity);
+    assert.equal(quiet.velocity, 48);
+    assert.equal(busy.velocity, 96);
     assert.ok(voiceIndex === 0 ? busy.note > quiet.note : busy.note < quiet.note);
     const capped = createFlightVoice(config, voiceIndex, () => 0.5)(
       weather, config.scale[0], { airborne: 100, climbing: 100, descending: 100 });
@@ -150,6 +151,16 @@ test('flight activity biases the two voices in opposite directions and shortens 
     { ...weather, windSpeed: 60, relativeHumidity: 100 }, config.scale[0], flights);
   assert.equal(fastest.intervalMs, 20000);
   assert.equal(fastest.durationMs, 9000);
+});
+
+test('velocity follows each voice\'s directional aircraft count within MIDI bounds', () => {
+  const flights = { airborne: 10, climbing: 3, descending: 7 };
+  const upper = createFlightVoice(config, 0, () => 0.5);
+  const lower = createFlightVoice(config, 1, () => 0.5);
+  assert.equal(upper(weather, config.scale[0], flights).velocity, 60);
+  assert.equal(lower(weather, config.scale[0], flights).velocity, 76);
+  assert.equal(upper(weather, config.scale[0], { ...flights, climbing: -1 }).velocity, 48);
+  assert.equal(lower(weather, config.scale[0], { ...flights, descending: 20 }).velocity, 96);
 });
 
 test('gate durations vary independently for voices and successive notes', () => {
