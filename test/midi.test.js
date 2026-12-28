@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import JZZ from 'jzz';
 import { openOutput, resolvePort, resolvePorts } from '../src/midi.js';
 import { playClock } from '../src/clock.js';
@@ -178,6 +178,32 @@ test('switches scale on successful polls, keeps it on failure, and stops the clo
       assert.match(playback, new RegExp(`\\[simulated\\] channel ${channel} note off \\d+`));
     }
   }
+});
+
+test('plays notes when the initial weather observation lacks wind and a timestamp', () => {
+  const preload = `
+    import timers from 'node:timers/promises';
+    import { syncBuiltinESMExports } from 'node:module';
+    const sleep = timers.setTimeout;
+    timers.setTimeout = (delay, value, options) => sleep(1, value, options);
+    syncBuiltinESMExports();
+    globalThis.fetch = async (url) => url.startsWith('https://api.adsb.lol/')
+      ? { ok: true, json: async () => ({ now: Date.now(), ac: [] }) }
+      : { ok: true, json: async () => ({ properties: {
+          temperature: { unitCode: 'wmoUnit:degC', value: 0 },
+          windSpeed: { unitCode: 'wmoUnit:km_h-1', value: null },
+          relativeHumidity: { unitCode: 'wmoUnit:percent', value: 80 }
+        } }) };
+  `;
+  const result = spawnSync(process.execPath, [
+    '--import', `data:text/javascript,${encodeURIComponent(preload)}`, 'src/index.js', '--once'
+  ], { encoding: 'utf8', timeout: 5000 });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /KPDX observation has missing or invalid windSpeed/);
+  assert.match(result.stderr, /KPDX observation has no valid timestamp/);
+  assert.match(result.stdout, /KPDX unknown observation time: Unknown conditions; 0 C, wind 1 km\/h/);
+  assert.match(result.stdout, /\[simulated\] channel 1 note on/);
+  assert.match(result.stdout, /\[simulated\] MIDI clock stop/);
 });
 
 test('validates all selected outputs and preserves exact names containing commas', async () => {

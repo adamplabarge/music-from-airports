@@ -1,23 +1,26 @@
 const measurements = {
-  temperature: 'wmoUnit:degC',
-  windSpeed: 'wmoUnit:km_h-1',
-  relativeHumidity: 'wmoUnit:percent'
+  temperature: { unit: 'wmoUnit:degC', fallback: 12 },
+  windSpeed: { unit: 'wmoUnit:km_h-1', fallback: 1 },
+  relativeHumidity: { unit: 'wmoUnit:percent', fallback: 50 }
 };
 
-export function parseObservation(data) {
+export function parseObservation(data, station = 'unknown station') {
   const properties = data?.properties;
-  const timestamp = Date.parse(properties?.timestamp);
-  if (!Number.isFinite(timestamp)) throw new Error('Observation has no valid timestamp');
+  const parsedTimestamp = Date.parse(properties?.timestamp);
+  const timestamp = Number.isFinite(parsedTimestamp) ? parsedTimestamp : null;
+  if (timestamp === null) console.warn(`Warning: ${station} observation has no valid timestamp.`);
 
   const values = {};
-  for (const [name, unit] of Object.entries(measurements)) {
+  for (const [name, { unit, fallback }] of Object.entries(measurements)) {
     const measurement = properties?.[name];
     if (measurement?.unitCode !== unit || !Number.isFinite(measurement.value)) {
-      throw new Error(`Observation is missing ${name} in ${unit}`);
+      console.warn(`Warning: ${station} observation has missing or invalid ${name} in ${unit}; using ${fallback}.`);
+      values[name] = fallback;
+    } else {
+      values[name] = measurement.value;
     }
-    values[name] = measurement.value;
   }
-  return { ...values, timestamp, description: properties.textDescription || 'Unknown conditions' };
+  return { ...values, timestamp, description: properties?.textDescription || 'Unknown conditions' };
 }
 
 export async function fetchObservation(config, signal) {
@@ -26,5 +29,5 @@ export async function fetchObservation(config, signal) {
     signal: AbortSignal.any([signal, AbortSignal.timeout(15000)])
   });
   if (!response.ok) throw new Error(`NWS returned HTTP ${response.status}`);
-  return parseObservation(await response.json());
+  return parseObservation(await response.json(), config.airportDetails.station);
 }

@@ -19,16 +19,34 @@ test('accepts zero values and parses the NWS observation', () => {
   assert.equal(result.timestamp, Date.parse('2026-01-01T00:00:00Z'));
 });
 
-test('rejects missing data, unexpected units and invalid timestamps', () => {
+test('defaults missing or invalid measurements while retaining valid values', (t) => {
+  const warnings = [];
+  t.mock.method(console, 'warn', (message) => warnings.push(message));
   const missing = observation();
   missing.properties.temperature.value = null;
-  assert.throws(() => parseObservation(missing), /missing temperature/);
-  const units = observation();
-  units.properties.windSpeed.unitCode = 'wmoUnit:m_s-1';
-  assert.throws(() => parseObservation(units), /windSpeed/);
+  missing.properties.windSpeed.unitCode = 'wmoUnit:m_s-1';
+  delete missing.properties.relativeHumidity;
+  assert.deepEqual(parseObservation(missing, 'KSFO'), {
+    temperature: 12, windSpeed: 1, relativeHumidity: 50,
+    timestamp: Date.parse('2026-01-01T00:00:00Z'), description: 'Cloudy'
+  });
+  assert.equal(warnings.length, 3);
+  for (const name of ['temperature', 'windSpeed', 'relativeHumidity']) {
+    assert.ok(warnings.some((warning) => warning.includes('KSFO') && warning.includes(name)));
+  }
+});
+
+test('handles absent observations and reports an unknown timestamp', (t) => {
+  const warnings = [];
+  t.mock.method(console, 'warn', (message) => warnings.push(message));
+  assert.deepEqual(parseObservation(null), {
+    temperature: 12, windSpeed: 1, relativeHumidity: 50,
+    timestamp: null, description: 'Unknown conditions'
+  });
+  assert.ok(warnings.some((warning) => warning.includes('timestamp')));
   const invalidDate = observation();
   invalidDate.properties.timestamp = 'not a timestamp';
-  assert.throws(() => parseObservation(invalidDate), /timestamp/);
+  assert.equal(parseObservation(invalidDate).timestamp, null);
 });
 
 test('fetches weather from the selected airport station', async (t) => {

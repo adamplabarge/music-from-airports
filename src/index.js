@@ -31,11 +31,12 @@ function argumentsFrom(argv) {
 }
 
 function logObservation(weather, station, beatsPerNote, divider, scale) {
-  console.log(`${station} ${new Date(weather.timestamp).toISOString()}: ${weather.description}; ` +
+  const time = weather.timestamp === null ? 'unknown observation time' : new Date(weather.timestamp).toISOString();
+  console.log(`${station} ${time}: ${weather.description}; ` +
     `${weather.temperature} C, wind ${weather.windSpeed} km/h, humidity ${weather.relativeHumidity.toFixed(1)}%`);
   console.log(`MIDI clock: ${clockBpm(weather.windSpeed, beatsPerNote, divider).toFixed(1)} BPM`);
   console.log(`Scale: ${scale}`);
-  if (Date.now() - weather.timestamp > 3 * 60 * 60 * 1000) {
+  if (weather.timestamp !== null && Date.now() - weather.timestamp > 3 * 60 * 60 * 1000) {
     console.warn('Warning: observation is more than three hours old.');
   }
 }
@@ -106,7 +107,7 @@ async function main() {
           if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
           if (weatherResult.status === 'fulfilled') {
             const latest = weatherResult.value;
-            if (latest.timestamp >= weather.timestamp) weather = latest;
+            if (latest.timestamp === null || weather.timestamp === null || latest.timestamp >= weather.timestamp) weather = latest;
             else console.warn('NWS returned an older observation; keeping the previous reading.');
             scale = chooseScale(config.scale, scale);
           } else {
