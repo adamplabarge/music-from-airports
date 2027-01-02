@@ -26,6 +26,33 @@ test('playback schedules on the clock grid, updates on phrase boundaries, and re
   assert.equal(sent.filter((event) => !event.on).length, sent.filter((event) => event.on).length);
 });
 
+test('delayed notes wait for their timer, are cancelled on stop, and report send failures', () => {
+  const queued = [];
+  const cancelled = [];
+  const timers = {
+    setTimeout(callback, ms) { queued.push({ callback, ms }); return queued.length; },
+    clearTimeout(id) { cancelled.push(id); }
+  };
+  let sent = 0;
+  let fail = false;
+  const output = {
+    noteOn() { if (fail) throw new Error('port gone'); sent++; },
+    noteOff() {}
+  };
+  const playback = createPlayback(output, config, () => weather, () => config.scale[0],
+    () => ({ airborne: 20, climbing: 2, descending: 2 }), false, () => {}, () => 0.5, timers);
+  for (let tick = 0; tick <= 192; tick++) playback.tick();
+  assert.equal(sent, 2);
+  assert.deepEqual(queued.map((timer) => timer.ms), [13, 13]);
+  queued[0].callback();
+  assert.equal(sent, 3);
+  playback.stop();
+  assert.deepEqual(cancelled, [2]);
+  fail = true;
+  queued[1].callback();
+  assert.throws(() => playback.tick(), /port gone/);
+});
+
 test('once plays the first voice before the others and signals completion after note-offs', () => {
   let tick = 0;
   const sent = [];

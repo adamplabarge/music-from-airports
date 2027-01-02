@@ -163,9 +163,9 @@ test('switches scale on successful polls, keeps it on failure, and stops the clo
     '[simulated] channel 2 note on',
     '[simulated] channel 2 note off'
   ]);
-  assert.match(once, /\[simulated\] channel 1 note on \d+ velocity 112/);
-  assert.match(once, /\[simulated\] channel 2 note on \d+ velocity 112/);
-  assert.match(once, /\[simulated\] channel 10 note on \d+ velocity 112/);
+  assert.match(once, /\[simulated\] channel 1 note on \d+ velocity 81/);
+  assert.match(once, /\[simulated\] channel 2 note on \d+ velocity 81/);
+  assert.match(once, /\[simulated\] channel 10 note on \d+ velocity 81/);
   assert.match(once, /\[simulated\] channel 10 note off \d+/);
 
   for (const channels of [[10], Array.from({ length: 16 }, (_, index) => index + 1)]) {

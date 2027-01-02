@@ -4,6 +4,12 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export const TICKS_PER_BEAT = 24;
 export const PHRASE_BEATS = 16;
 const PHRASE_TICKS = PHRASE_BEATS * TICKS_PER_BEAT;
+// Not a multiple of the phrase length, so the swell lands differently on each phrase.
+const SWELL_BEATS = 40;
+const SWELL_DEPTH = 22;
+const PHRASE_ACCENT = 5;
+const VELOCITY_JITTER = 8;
+const MAX_DELAY_MS = 25;
 
 export function clockBpm(windSpeed, beatsPerNote, divider) {
   const referenceInterval = Math.round(18000 - clamp(windSpeed, 0, 60) * 180);
@@ -26,7 +32,7 @@ export function noteCounts(flights) {
   return { right, left };
 }
 
-export function createPhrase(config, weather, scale, flights, random = Math.random) {
+export function createPhrase(config, weather, scale, flights, random = Math.random, startBeat = 0) {
   if (!config.scale.includes(scale)) throw new Error(`Scale not configured: ${scale}`);
   const root = Note.get(config.centerNote).chroma;
   const pitchClasses = new Set(Scale.get(`${Note.get(config.centerNote).pc} ${scale}`).notes
@@ -37,9 +43,9 @@ export function createPhrase(config, weather, scale, flights, random = Math.rand
     rightOctave = clamp(rightOctave + (random() < 0.5 ? -1 : 1), 1, highestOctave);
   }
   const { right, left } = noteCounts(flights);
-  const velocity = Math.round(50 + clamp(weather.relativeHumidity, 0, 100) * 77 / 100);
+  const baseVelocity = 50 + clamp(weather.relativeHumidity, 0, 100) * 42 / 100;
   const gateRatio = 1 - 0.75 * clamp(weather.windSpeed, 0, 60) / 60;
-  const swingTicks = Math.round(3 * clamp(flights.airborne, 0, 20) / 20);
+  const maxDelayMs = MAX_DELAY_MS * clamp(flights.airborne, 0, 20) / 20;
   const events = [];
 
   config.channels.forEach((channel, index) => {
@@ -48,10 +54,8 @@ export function createPhrase(config, weather, scale, flights, random = Math.rand
     const octave = isRight ? rightOctave : rightOctave - 1;
     const choices = Array.from({ length: 12 }, (_, i) => octave * 12 + i)
       .filter((note) => pitchClasses.has(note % 12));
-    const starts = Array.from({ length: count }, (_, i) => {
-      const beat = Math.floor(i * PHRASE_BEATS / count);
-      return beat * TICKS_PER_BEAT + (i === 0 ? 0 : Math.floor(random() * (swingTicks + 1)));
-    });
+    const starts = Array.from({ length: count },
+      (_, i) => Math.floor(i * PHRASE_BEATS / count) * TICKS_PER_BEAT);
     let previous;
     for (let i = 0; i < count; i++) {
       const available = choices.filter((note) => note !== previous);
@@ -59,7 +63,13 @@ export function createPhrase(config, weather, scale, flights, random = Math.rand
         : available[Math.floor(random() * available.length)];
       const slot = (starts[i + 1] ?? PHRASE_TICKS) - starts[i];
       const duration = Math.max(1, Math.min(slot - 1, Math.round(slot * gateRatio)));
-      events.push({ channel, note, velocity, tick: starts[i], offTick: starts[i] + duration });
+      const beat = startBeat + starts[i] / TICKS_PER_BEAT;
+      const velocity = clamp(Math.round(baseVelocity +
+        SWELL_DEPTH * Math.sin(2 * Math.PI * beat / SWELL_BEATS) +
+        (i === 0 ? PHRASE_ACCENT : 0) +
+        VELOCITY_JITTER * (2 * random() - 1)), 1, 127);
+      const delayMs = i === 0 ? 0 : Math.round(maxDelayMs * random());
+      events.push({ channel, note, velocity, tick: starts[i], offTick: starts[i] + duration, delayMs });
       previous = note;
     }
   });

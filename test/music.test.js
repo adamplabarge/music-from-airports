@@ -69,23 +69,30 @@ test('octave variation moves both hands together by one octave', () => {
   }
 });
 
-test('humidity sets velocity and wind shortens gates while calm gates nearly reach the next note', () => {
+test('wind shortens gates while calm gates nearly reach the next note', () => {
   const traffic = { airborne: 0, climbing: 4, descending: 2 };
-  const calm = phrase({ ...weather, relativeHumidity: 0 }, traffic);
-  const windy = phrase({ ...weather, windSpeed: 60, relativeHumidity: 100 }, traffic);
-  assert.ok(calm.every((event) => event.velocity === 50));
-  assert.ok(windy.every((event) => event.velocity === 127));
-  const right = calm.filter((event) => event.channel === 1);
+  const right = phrase(weather, traffic).filter((event) => event.channel === 1);
   assert.equal(right[0].offTick, right[1].tick - 1);
-  assert.equal(windy.find((event) => event.channel === 1).offTick, 24);
-  assert.equal(phrase({ ...weather, relativeHumidity: 50 })[0].velocity, 89);
+  assert.equal(phrase({ ...weather, windSpeed: 60 }, traffic)[0].offTick, 24);
 });
 
-test('airborne traffic adds bounded timing offsets without moving phrase starts', () => {
-  const traffic = { airborne: 20, climbing: 4, descending: 1 };
+test('velocity follows humidity and moves with accents, swell and per-note variation', () => {
+  const traffic = { airborne: 0, climbing: 4, descending: 2 };
+  const right = (humidity, random, startBeat) => createPhrase(config, { ...weather, relativeHumidity: humidity },
+    'dorian', traffic, random, startBeat).filter((event) => event.channel === 1).map((event) => event.velocity);
+  assert.deepEqual(right(0, () => 0.5, 0), [55, 63, 71, 71]);
+  assert.deepEqual(right(100, () => 0.5, 0), [97, 105, 113, 113]);
+  assert.notDeepEqual(right(0, () => 0.5, 16), right(0, () => 0.5, 0));
+  assert.equal(right(100, () => 0.999, 10)[0], 127);
+  assert.equal(right(0, () => 0, 30)[0], 25);
+});
+
+test('airborne traffic delays later notes by at most 25 ms without moving them off the grid', () => {
+  const traffic = { airborne: 100, climbing: 4, descending: 1 };
   const events = phrase(weather, traffic, () => 0.999).filter((event) => event.channel === 1);
-  assert.deepEqual(events.map((event) => event.tick), [0, 99, 195, 291]);
-  assert.ok(events.every((event, i) => event.offTick < (events[i + 1]?.tick ?? 384)));
+  assert.deepEqual(events.map((event) => event.tick), [0, 96, 192, 288]);
+  assert.deepEqual(events.map((event) => event.delayMs), [0, 25, 25, 25]);
+  assert.ok(phrase(weather, { ...traffic, airborne: 0 }, () => 0.999).every((event) => event.delayMs === 0));
 });
 
 test('scale choice and wind-based clock retain their behavior', () => {

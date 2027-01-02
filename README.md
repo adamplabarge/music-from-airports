@@ -7,7 +7,7 @@ Runs on Node.js 20.11 or newer. Simulation is the default, so no MIDI device is 
 ## How the sequencer works
 
 1. Fetch the latest weather and a snapshot of nearby aircraft for the selected airport.
-2. Use temperature and the selected scale to choose a register and pitches; use humidity for note velocity.
+2. Use temperature and the selected scale to choose a register and pitches; use humidity for the overall velocity level.
 3. Use climbing and descending aircraft counts to set the number of right- and left-hand notes, and airborne traffic to vary their timing.
 4. Schedule 16-beat phrases on a MIDI clock. Wind changes both the clock tempo and note lengths.
 5. Send notes and clock to the selected MIDI outputs, or log simulated notes. Refresh the data periodically while playback continues.
@@ -63,7 +63,7 @@ If both gates respond to each note, check that the module is programmed for two 
 
 ## MIDI signals and data mapping
 
-The app sends identical messages to every selected MIDI output. It sends a note stream on each configured channel (provided configuration: 1, 2 and 10), plus system-wide clock messages. MIDI supports 16 channels per connection; choose one to 16 distinct channels. Humidity controls Note On velocity; the app does **not** send MIDI CC, pitch bend, aftertouch or other modulation messages. The actual sound, envelope and response to MIDI messages depend on the receiving synth and patch. Some instruments treat MIDI channel 10 as percussion, so its notes may select drum sounds instead of pitched notes.
+The app sends identical messages to every selected MIDI output. It sends a note stream on each configured channel (provided configuration: 1, 2 and 10), plus system-wide clock messages. MIDI supports 16 channels per connection; choose one to 16 distinct channels. Humidity sets the overall Note On velocity level, which then varies from note to note; the app does **not** send MIDI CC, pitch bend, aftertouch or other modulation messages. The actual sound, envelope and response to MIDI messages depend on the receiving synth and patch. Some instruments treat MIDI channel 10 as percussion, so its notes may select drum sounds instead of pitched notes.
 
 ### Where the data comes from
 
@@ -86,9 +86,9 @@ Each phrase lasts **16 MIDI-clock beats**. Channel 1 is the right hand and chann
 - **Temperature:** Clamp −17.78 to 37.78 °C to eight equal bands of approximately 6.94 °C. These select octave indices 0–7, where index 0 contains MIDI notes 0–11. The right hand uses at least index 1; the left uses the octave directly below it. A phrase has a 25% chance of shifting both hands one adjacent octave up or down, bounded by the range and `maxNote`. The lowest two temperature bands can therefore use the same pair of octaves. The shared `maxNote` ceiling can also limit the higher bands.
 - **Scale and harmony:** The pitch class of `centerNote` sets the key. An initial scale is selected randomly; each successful weather poll selects a different configured scale when possible, even for an unchanged or older observation. A failed poll keeps it. The next phrase uses the selected scale. The left hand starts each phrase on the key's root, then plays randomly selected scale notes in its octave. The right hand plays scale notes in the octave above; consecutive notes in a voice differ.
 - **Flights:** Descending aircraft set the left-hand note count, clamped to 1–4 per phrase. Climbing aircraft set the right-hand count, clamped to 1–8 and raised if necessary to at least one more than the left. If both counts are zero, both play one note. Notes are distributed over the phrase's beats.
-- **Swing:** Airborne aircraft add a random delay of up to three MIDI clock ticks to each note after the first in a phrase, scaled from zero ticks at zero aircraft to three at 20 or more. Phrase-start notes remain on the beat.
+- **Human timing:** Airborne aircraft add a random delay to each note after the first in a phrase, up to a limit that scales from 0 ms at zero aircraft to 25 ms at 20 or more. The limit is the same at every tempo. Phrase-start notes, MIDI clock and Note Off stay on the clock grid.
 - **Wind:** Each gate lasts a fraction of the interval until that voice's next note: 100% at 0 km/h, decreasing linearly to 25% at 60 km/h or above. At least one clock tick separates a gate from the next note to allow retriggering. Wind also controls clock tempo below.
-- **Humidity:** Note On velocity is `round(50 + 77 × humidity / 100)`, with humidity clamped to 0–100%. This sends velocities 50–127; the module's MOD output must be configured for velocity. Velocity does not change during a sounding note.
+- **Velocity:** Humidity, clamped to 0–100%, sets a base level of `50 + 42 × humidity / 100` (50–92). Each note then adds a slow swell of up to ±22 that repeats every 40 beats (2½ phrases), an accent of 5 on each voice's first note in a phrase, and a random variation of up to ±8. Results are rounded, so velocities range from 20 to 127. The module's MOD output must be configured for velocity. Velocity does not change during a sounding note.
 
 The app sends **Note Off** for each sounding note, including on shutdown. In `--once` mode the first configured channel plays for approximately one beat, followed by one note on each remaining channel; the normal phrase density, swing and wind gate lengths are not used in that check.
 
